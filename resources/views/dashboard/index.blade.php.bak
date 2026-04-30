@@ -1,0 +1,95 @@
+@extends('layouts.app')
+@section('title','Dashboard')
+@section('content')
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    @php
+    $items = [
+        ['Total Products', number_format($stats['total_products']), 'Active SKUs', 'text-cyan-400', 'border-cyan-500/20'],
+        ['Stock Value', '$'.number_format($stats['total_stock_value'],0), 'At cost price', 'text-emerald-400', 'border-emerald-500/20'],
+        ['Low/Out of Stock', $stats['low_stock_count']+$stats['out_of_stock'], $stats['out_of_stock'].' out of stock', 'text-red-400', 'border-red-500/20'],
+        ['Pending Orders', $stats['pending_orders'], 'Awaiting action', 'text-yellow-400', 'border-yellow-500/20'],
+        ['Active Suppliers', $stats['active_suppliers'], 'Vendor partners', 'text-violet-400', 'border-violet-500/20'],
+        ['Unresolved Alerts', $stats['unresolved_alerts'], 'Need attention', 'text-orange-400', 'border-orange-500/20'],
+    ];
+    @endphp
+    @foreach($items as [$lbl,$val,$sub,$color,$border])
+    <div class="bg-gray-900 border {{ $border }} rounded-xl p-5">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-gray-500 mb-2">{{ $lbl }}</div>
+        <div class="text-3xl font-bold font-mono {{ $color }}">{{ $val }}</div>
+        <div class="text-xs text-gray-500 mt-1">{{ $sub }}</div>
+    </div>
+    @endforeach
+</div>
+<div class="grid grid-cols-3 gap-4 mb-6">
+    <div class="col-span-2 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-gray-800">
+            <h2 class="font-semibold text-sm">Stock Movement — Last 30 Days</h2>
+            <div class="flex gap-4 text-xs"><span class="text-emerald-400">● In</span><span class="text-red-400">● Out</span></div>
+        </div>
+        <div class="p-5"><canvas id="movChart" height="180"></canvas></div>
+    </div>
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-800"><h2 class="font-semibold text-sm">By Category</h2></div>
+        <div class="p-5">
+            <canvas id="catChart" height="150"></canvas>
+            <div class="mt-4 space-y-1.5">
+                @foreach($categoryDistribution as $cat)
+                <div class="flex items-center gap-2 text-xs">
+                    <div class="w-2 h-2 rounded-sm shrink-0" style="background:{{ ['#06b6d4','#f59e0b','#10b981','#3b82f6','#ef4444'][$loop->index % 5] }}"></div>
+                    <span class="text-gray-400 flex-1 truncate">{{ $cat->name }}</span>
+                    <span class="font-mono text-gray-300">${{ number_format($cat->value/1000,1) }}K</span>
+                </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+</div>
+<div class="grid grid-cols-2 gap-4">
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-800"><h2 class="font-semibold text-sm">Top Active Products (30d)</h2></div>
+        <div class="divide-y divide-gray-800">
+            @foreach($topProducts as $i => $p)
+            <div class="flex items-center gap-3 px-5 py-3">
+                <span class="text-xs font-mono text-gray-600 w-4">{{ $i+1 }}</span>
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm font-medium truncate">{{ $p->name }}</div>
+                    <div class="text-xs text-gray-500 font-mono">{{ $p->sku }}</div>
+                </div>
+                <span class="text-sm font-mono text-cyan-400">{{ $p->out_qty ?? 0 }} out</span>
+            </div>
+            @endforeach
+        </div>
+    </div>
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+            <h2 class="font-semibold text-sm">Recent Alerts</h2>
+            <a href="{{ route('alerts.index') }}" class="text-xs text-cyan-400 hover:underline">View all</a>
+        </div>
+        <div class="divide-y divide-gray-800">
+            @forelse($recentAlerts as $alert)
+            <div class="flex items-start gap-3 px-5 py-3">
+                <div class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $alert->severity==='critical'?'bg-red-500':($alert->severity==='warning'?'bg-yellow-400':'bg-cyan-400') }}"></div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm leading-snug">{{ $alert->message }}</div>
+                    <div class="text-[11px] text-gray-500 mt-0.5">{{ $alert->created_at->diffForHumans() }}</div>
+                </div>
+            </div>
+            @empty
+            <div class="px-5 py-8 text-center text-sm text-gray-500">No unresolved alerts</div>
+            @endforelse
+        </div>
+    </div>
+</div>
+@endsection
+@push('scripts')
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const md = @json($stockMovement);
+new Chart(document.getElementById('movChart'),{type:'line',data:{labels:md.map(d=>d.date),datasets:[
+    {label:'In',data:md.map(d=>d.stock_in),borderColor:'#10b981',backgroundColor:'rgba(16,185,129,0.08)',tension:0.4,pointRadius:0,fill:true,borderWidth:2},
+    {label:'Out',data:md.map(d=>d.stock_out),borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,0.08)',tension:0.4,pointRadius:0,fill:true,borderWidth:2}
+]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#6b7280',font:{size:10},maxTicksLimit:8}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#6b7280',font:{size:10}}}}}});
+const cd = @json($categoryDistribution);
+new Chart(document.getElementById('catChart'),{type:'doughnut',data:{labels:cd.map(c=>c.name),datasets:[{data:cd.map(c=>c.value),backgroundColor:['#06b6d4','#f59e0b','#10b981','#3b82f6','#ef4444'],borderWidth:0,spacing:3}]},options:{responsive:true,maintainAspectRatio:false,cutout:'70%',plugins:{legend:{display:false}}}});
+</script>
+@endpush
