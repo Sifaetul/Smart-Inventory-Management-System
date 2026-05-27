@@ -70,20 +70,31 @@
 </div>
 <?php $__env->stopSection(); ?>
 <?php $__env->startPush('scripts'); ?>
+<?php
+$productJson = $products->map(function($p) {
+    return [
+        'id'   => $p->id,
+        'name' => $p->name,
+        'sku'  => $p->sku,
+        'cost' => $p->cost_price,
+    ];
+})->values();
+?>
 <script>
 let rowCount = 1;
+const productData = <?php echo json_encode($productJson, 15, 512) ?>;
+
 function addItem(){
     const t = document.getElementById('itemsTable');
     const i = rowCount++;
-    const products = <?php echo json_encode($products->map(fn($p)=>['id'=>$p->id, 'name'=>$p->name, 'sku'=>$p->sku) ?>;
-    const opts = products.map(p=>`<option value="${p.id}" data-cost="${p.cost}">${p.name} (${p.sku})</option>`).join('');
+    const opts = productData.map(p=>`<option value="${p.id}" data-cost="${p.cost}">${p.name} (${p.sku})</option>`).join('');
     t.insertAdjacentHTML('beforeend',`<tr class="item-row border-b border-gray-800/50">
         <td class="py-2 pr-3"><select name="items[${i}][product_id]" required class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm outline-none focus:border-cyan-500">
             <option value="">Select...</option>${opts}</select></td>
         <td class="py-2 pr-3"><input type="number" name="items[${i}][quantity]" min="1" required class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm font-mono outline-none focus:border-cyan-500 qty-input" oninput="updateTotal(this)"></td>
         <td class="py-2 pr-3"><input type="number" name="items[${i}][unit_cost]" step="0.01" min="0" required class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm font-mono outline-none focus:border-cyan-500 cost-input" oninput="updateTotal(this)"></td>
         <td class="py-2 text-sm font-mono text-emerald-400 row-total">$0.00</td>
-        <td class="py-2 pl-2"><button type="button" onclick="removeRow(this)" class="text-red-400 hover:text-red-300 text-lg">x</button></td>
+        <td class="py-2 pl-2"><button type="button" onclick="removeRow(this)" class="text-red-400 hover:text-red-300 text-lg">×</button></td>
     </tr>`);
 }
 function removeRow(btn){ btn.closest('tr').remove(); recalc(); }
